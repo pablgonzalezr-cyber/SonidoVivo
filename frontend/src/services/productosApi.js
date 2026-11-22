@@ -1,4 +1,5 @@
 import { obtenerToken } from "./authService";
+import { invalidarSesion } from "./sesionEventos";
 
 const BASE_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:8080"
@@ -6,6 +7,8 @@ const BASE_URL = (
 
 async function solicitarProducto(ruta, opciones = {}) {
     const metodo = opciones.method || "GET";
+
+    let tokenUtilizado = null;
 
     const headers = {
         Accept: "application/json"
@@ -25,6 +28,7 @@ async function solicitarProducto(ruta, opciones = {}) {
         }
 
         headers.Authorization = `Bearer ${token}`;
+        tokenUtilizado = token;
     }
 
     let respuesta;
@@ -62,11 +66,17 @@ async function solicitarProducto(ruta, opciones = {}) {
             );
         }
 
+        
         if (respuesta.status === 401) {
+            if (tokenUtilizado) {
+                invalidarSesion(tokenUtilizado);
+            }
+
             throw new Error(
                 "Tu sesión expiró o no es válida. Vuelve a iniciar sesión."
             );
         }
+
 
         if (respuesta.status === 403) {
             throw new Error(

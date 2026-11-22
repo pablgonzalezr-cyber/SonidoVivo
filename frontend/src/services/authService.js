@@ -1,5 +1,6 @@
-
 import { migrarCarritoInvitado } from "./carritoService";
+import { invalidarSesion } from "./sesionEventos";
+
 
 const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:8080"
@@ -19,10 +20,11 @@ function guardarUsuarioLocal(usuario) {
     );
 }
 
+
 function cerrarSesion() {
-    localStorage.removeItem(CLAVE_TOKEN);
-    localStorage.removeItem(CLAVE_SESION);
+    invalidarSesion();
 }
+
 
 function obtenerSesion() {
     if (!obtenerToken()) {
@@ -126,6 +128,7 @@ async function iniciarSesion(correo, contrasena) {
     return respuesta.usuario;
 }
 
+
 async function recuperarSesion() {
     const token = obtenerToken();
 
@@ -134,25 +137,54 @@ async function recuperarSesion() {
         return null;
     }
 
+    let respuesta;
+
     try {
-        const usuario = await solicitar("/api/auth/me", {
-            token
+        respuesta = await fetch(`${API_URL}/api/auth/me`, {
+            method: "GET",
+            headers: {
+                Accept: "application/json",
+                Authorization: `Bearer ${token}`
+            }
         });
-
-        guardarUsuarioLocal(usuario);
-        return usuario;
-    } catch (error) {
-        if (
-            error.message.includes("sesion vencida") ||
-            error.message.includes("No tienes permisos")
-        ) {
-            cerrarSesion();
-            return null;
-        }
-
-        throw error;
+    } catch {
+        throw new Error(
+            "No fue posible verificar la sesión con Spring Boot."
+        );
     }
+
+    if (respuesta.status === 401 || respuesta.status === 403) {
+        invalidarSesion(token);
+        return null;
+    }
+
+    if (!respuesta.ok) {
+        throw new Error(
+            `Error al verificar la sesión: HTTP ${respuesta.status}.`
+        );
+    }
+
+    const usuario = await respuesta.json().catch(() => null);
+
+    if (
+        !usuario ||
+        usuario.id == null ||
+        !["ADMIN", "VENDEDOR", "CLIENTE"].includes(usuario.rol) ||
+        usuario.activo !== true
+    ) {
+        invalidarSesion(token);
+        return null;
+    }
+
+    if (localStorage.getItem(CLAVE_TOKEN) !== token) {
+        return null;
+    }
+
+    guardarUsuarioLocal(usuario);
+    return usuario;
 }
+
+
 
 function obtenerExpiracionToken() {
     const token = obtenerToken();
@@ -162,17 +194,39 @@ function obtenerExpiracionToken() {
     }
 
     try {
-        const contenido = JSON.parse(
-            atob(token.split(".")[1])
+        const partes = token.split(".");
+
+        if (partes.length !== 3) {
+            return null;
+        }
+
+        const contenidoBase64 = partes[1]
+            .replace(/-/g, "+")
+            .replace(/_/g, "/");
+
+        const contenidoNormalizado = contenidoBase64.padEnd(
+            Math.ceil(contenidoBase64.length / 4) * 4,
+            "="
         );
 
-        return typeof contenido.exp === "number"
-            ? contenido.exp * 1000
-            : null;
+        const contenido = JSON.parse(
+            atob(contenidoNormalizado)
+        );
+
+        if (
+            typeof contenido.exp !== "number" ||
+            !Number.isSafeInteger(contenido.exp) ||
+            contenido.exp <= 0
+        ) {
+            return null;
+        }
+
+        return contenido.exp * 1000;
     } catch {
         return null;
     }
 }
+
 
 export {
     iniciarSesion,

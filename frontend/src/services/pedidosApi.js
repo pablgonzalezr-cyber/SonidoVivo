@@ -1,4 +1,4 @@
-
+import { invalidarSesion } from "./sesionEventos";
 import { obtenerToken } from "./authService";
 
 const API_URL = (
@@ -55,6 +55,7 @@ async function solicitar(ruta, opciones = {}) {
         }
 
         if (respuesta.status === 401) {
+            invalidarSesion(token);
             throw new Error(
                 "Tu sesión no es válida o ha expirado. Vuelve a iniciar sesión."
             );

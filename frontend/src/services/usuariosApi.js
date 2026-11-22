@@ -1,5 +1,8 @@
 import { obtenerToken } from "./authService";
 
+import { invalidarSesion } from "./sesionEventos";
+
+
 const API_URL = (
     import.meta.env.VITE_API_URL || "http://localhost:8080"
 ).replace(/\/+$/, "");
@@ -42,6 +45,7 @@ async function solicitar(ruta, opciones = {}) {
 
     if (!respuesta.ok) {
         if (respuesta.status === 401) {
+            invalidarSesion(token);
             throw new Error(
                 "Tu sesión no es válida o ha expirado. Vuelve a iniciar sesión."
             );

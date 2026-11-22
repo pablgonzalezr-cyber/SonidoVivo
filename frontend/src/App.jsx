@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { Routes, Route } from "react-router-dom";
 
@@ -22,6 +23,8 @@ import GestionPedidos from "./pages/GestionPedidos";
 import GestionUsuarios from "./pages/GestionUsuarios";
 import ReportesVentas from "./pages/ReportesVentas";
 import NotFound from "./pages/NotFound";
+import { EVENTO_SESION_INVALIDADA } from "./services/sesionEventos";
+
 
 import {
     recuperarSesion,
@@ -29,17 +32,33 @@ import {
     cerrarSesion
 } from "./services/authService";
 
-import { inicializarProductos } from "./services/productosService";
-
 function App() {
     const [sesion, setSesion] = useState(null);
     const [cargando, setCargando] = useState(true);
     const [errorInicio, setErrorInicio] = useState("");
 
+
+    useEffect(() => {
+        function actualizarSesionInvalidada() {
+            setSesion(null);
+        }
+
+        window.addEventListener(
+            EVENTO_SESION_INVALIDADA,
+            actualizarSesionInvalidada
+        );
+
+        return () => {
+            window.removeEventListener(
+                EVENTO_SESION_INVALIDADA,
+                actualizarSesionInvalidada
+            );
+        };
+    }, []);
+
+
     useEffect(() => {
         let activo = true;
-
-        inicializarProductos();
 
         async function verificarSesion() {
             try {
@@ -51,7 +70,7 @@ function App() {
             } catch {
                 if (activo) {
                     setErrorInicio(
-                        "No fue posible verificar la sesion. Comprueba que Spring Boot este funcionando."
+                        "No fue posible verificar la sesión. Comprueba que Spring Boot esté funcionando."
                     );
                 }
             } finally {
@@ -75,8 +94,9 @@ function App() {
 
         const expiracion = obtenerExpiracionToken();
 
-        if (!expiracion) {
+        if (!expiracion || expiracion <= Date.now()) {
             cerrarSesion();
+            setSesion(null);
             return;
         }
 
@@ -94,6 +114,7 @@ function App() {
     }, [sesion]);
 
     function usuarioInicioSesion(usuario) {
+        setErrorInicio("");
         setSesion(usuario);
     }
 
@@ -108,10 +129,10 @@ function App() {
                 <div
                     className="spinner-border"
                     role="status"
-                    aria-label="Verificando sesion"
+                    aria-label="Verificando sesión"
                 />
                 <p className="mt-3">
-                    Verificando sesion...
+                    Verificando sesión...
                 </p>
             </div>
         );
@@ -123,7 +144,9 @@ function App() {
                 <div className="alert alert-warning" role="alert">
                     {errorInicio}
                 </div>
+
                 <button
+                    type="button"
                     className="btn btn-dark"
                     onClick={() => window.location.reload()}
                 >
